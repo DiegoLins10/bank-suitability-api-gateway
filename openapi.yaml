@@ -1,0 +1,113 @@
+openapi: 3.0.1
+info:
+  title: Bank Suitability API Gateway
+  description: >
+    AWS API Gateway (REST API) na frente da bank-suitability-api (.NET 10).
+    Definição importável via OpenAPI, com integração HTTP proxy para o backend.
+  version: 1.0.0
+servers:
+  - url: https://{apiId}.execute-api.{region}.amazonaws.com/{stage}
+    variables:
+      apiId: { default: apiId }
+      region: { default: sa-east-1 }
+      stage: { default: prod }
+paths:
+  /api/suitability/evaluate:
+    post:
+      summary: Avalia o perfil de investimento do cliente
+      operationId: evaluateSuitability
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EvaluateSuitabilityRequest' }
+            example:
+              idade: 24
+              rendaMensal: 10000
+              objetivo: crescimento
+              prazo: longo
+              experiencia: media
+              toleranciaRisco: 8
+              possuiReservaEmergencia: true
+      responses:
+        '200':
+          description: Perfil calculado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvaluateSuitabilityResponse' }
+        '400': { description: Erro de validação }
+        '401': { description: Não autorizado }
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: POST
+        uri: ${BackendBaseUrl}/api/suitability/evaluate
+        passthroughBehavior: when_no_match
+  /api/suitability/validate-product:
+    post:
+      summary: Valida se um produto financeiro pode ser ofertado ao cliente
+      operationId: validateProduct
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ValidateProductRequest' }
+            example: { clienteId: 1, produto: COE_ALAVANCADO }
+      responses:
+        '200':
+          description: Decisão de compliance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidateProductResponse' }
+        '400': { description: Erro de validação }
+        '401': { description: Não autorizado }
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: POST
+        uri: ${BackendBaseUrl}/api/suitability/validate-product
+        passthroughBehavior: when_no_match
+  /health:
+    get:
+      summary: Health check do backend
+      operationId: health
+      responses:
+        '200': { description: OK }
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: ${BackendBaseUrl}/health
+        passthroughBehavior: when_no_match
+components:
+  schemas:
+    EvaluateSuitabilityRequest:
+      type: object
+      required: [idade, rendaMensal, objetivo, prazo, experiencia, toleranciaRisco, possuiReservaEmergencia]
+      properties:
+        idade: { type: integer, example: 24 }
+        rendaMensal: { type: number, example: 10000 }
+        objetivo: { type: string, example: crescimento }
+        prazo: { type: string, example: longo }
+        experiencia: { type: string, example: media }
+        toleranciaRisco: { type: integer, minimum: 0, maximum: 10, example: 8 }
+        possuiReservaEmergencia: { type: boolean, example: true }
+    EvaluateSuitabilityResponse:
+      type: object
+      properties:
+        score: { type: integer, example: 84 }
+        perfil: { type: string, enum: [CONSERVADOR, MODERADO, ARROJADO], example: ARROJADO }
+        validade: { type: string, format: date, example: '2028-05-10' }
+        produtosPermitidos:
+          type: array
+          items: { type: string }
+          example: [CDB, TESOURO_IPCA, FUNDO_MULTIMERCADO, COE_ALAVANCADO]
+    ValidateProductRequest:
+      type: object
+      required: [clienteId, produto]
+      properties:
+        clienteId: { type: integer, example: 1 }
+        produto: { type: string, example: COE_ALAVANCADO }
+    ValidateProductResponse:
+      type: object
+      properties:
+        permitido: { type: boolean }
+        motivo: { type: string }
+        codigoCompliance: { type: string, example: SUITABILITY_001 }
