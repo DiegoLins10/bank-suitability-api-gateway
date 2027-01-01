@@ -1,0 +1,45 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: API Gateway (REST) da bank-suitability-api, definido via OpenAPI
+
+Parameters:
+  BackendBaseUrl:
+    Type: String
+    Description: URL base publica da bank-suitability-api (ex.: https://api.exemplo.com)
+  StageName:
+    Type: String
+    Default: prod
+
+Resources:
+  SuitabilityApiGateway:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: bank-suitability-api-gateway
+      StageName: !Ref StageName
+      DefinitionBody:
+        Fn::Transform:
+          Name: AWS::Include
+          Parameters:
+            Location: openapi.yaml
+      # O openapi.yaml usa ${BackendBaseUrl} nas URIs de integracao.
+      # Antes do deploy, substitua pelo valor real ou use sam deploy com
+      # --parameter-overrides e um DefinitionBody via S3 (DefinitionUri).
+      EndpointConfiguration:
+        Type: REGIONAL
+      Cors:
+        AllowMethods: "'GET,POST,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization'"
+        AllowOrigin: "'*'"
+      MethodSettings:
+        - ResourcePath: '/*'
+          HttpMethod: '*'
+          ThrottlingRateLimit: 100
+          ThrottlingBurstLimit: 200
+          LoggingLevel: INFO
+          DataTraceEnabled: false
+          MetricsEnabled: true
+
+Outputs:
+  ApiUrl:
+    Description: URL do API Gateway
+    Value: !Sub 'https://${SuitabilityApiGateway}.execute-api.${AWS::Region}.amazonaws.com/${StageName}'
